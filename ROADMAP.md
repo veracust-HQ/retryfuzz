@@ -1,11 +1,23 @@
 # Roadmap
 
-- [x] Separate CLI, scenarios, transport, assertions, and reporting.
-- [x] Explicit inconclusive verdict when no state oracle is supplied.
-- [x] Exact ledger and balance delta checks.
-- [x] Bounded concurrency and explicit local-target opt-in.
-- [ ] Deterministic out-of-order delivery scheduler.
-- [ ] Provider schema fixtures validated against upstream specifications.
-- [ ] JUnit and HTML report formats.
-- [ ] Pluggable state-oracle adapters and scenario profiles.
-- [ ] Broader integration and fault-injection tests.
+## 0.4.x
+- [x] Modular runner, scenario, transport, assertion and report layers.
+- [x] Concurrent duplicate and ambiguous acknowledgement scenarios.
+- [x] Adversarial refund-before-capture sequence.
+- [x] Exact balance and ledger delta assertions.
+- [x] Non-public hostname/IP checks and no proxy/redirect following.
+- [ ] DNS pinning and network-namespace test harness.
+- [ ] Full integration tests against a deterministic reference webhook app.
+- [ ] Provider fixtures validated against current official schemas and signature test vectors.
+
+## 0.5.x
+- [ ] Configurable scenario plans and pacing/rate limits.
+- [ ] JUnit and HTML reports.
+- [ ] Pluggable assertion adapters.
+- [ ] Cancellation, graceful shutdown, and resumable campaign artifacts.
+
+## Before a stable release
+- [ ] Security review and SSRF threat-model review.
+- [ ] Cross-platform CI and dependency audit.
+- [ ] Reproducible package build and install tests.
+- [ ] Verified Stripe/Razorpay test-mode integration suites.
