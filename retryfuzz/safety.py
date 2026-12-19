@@ -61,13 +61,14 @@ def validate_target(
         raise SafetyError("Target hostname resolved to no addresses")
 
     for address in addresses:
-        if address.is_global:
-            continue
-        if allow_private and (address.is_private or address.is_loopback):
-            continue
-        raise SafetyError(
-            "Target resolves to a non-public IP address; private/loopback targets "
-            "require --allow-private and an isolated test environment"
-        )
+        if allow_private:
+            if address.is_private or address.is_loopback:
+                continue
+            raise SafetyError("--allow-private is restricted to private/loopback addresses")
+        if not address.is_global:
+            raise SafetyError(
+                "Target resolves to a non-public IP address; private/loopback targets "
+                "require --allow-private and an isolated test environment"
+            )
 
     return value
