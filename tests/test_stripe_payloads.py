@@ -3,6 +3,7 @@ import hmac
 import json
 
 import pytest
+import stripe
 
 from retryfuzz.payloads import build_event
 
@@ -25,6 +26,20 @@ def test_stripe_event_has_expected_envelope_and_signature():
         secret.encode(), timestamp.encode() + b"." + event.body, hashlib.sha256
     ).hexdigest()
     assert hmac.compare_digest(signature, expected)
+
+
+def test_generated_signature_is_accepted_by_official_stripe_sdk():
+    secret = "whsec_retryfuzz_test_secret"
+    event = build_event("stripe", "capture", secret=secret)
+
+    verified = stripe.Webhook.construct_event(
+        event.body,
+        event.headers["Stripe-Signature"],
+        secret,
+    )
+
+    assert verified["id"] == event.event_id
+    assert verified["type"] == "checkout.session.completed"
 
 
 def test_refund_event_uses_same_payment_intent_when_supplied():
