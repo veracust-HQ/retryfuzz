@@ -36,6 +36,8 @@ def blast(
         raise typer.BadParameter("pass --confirm-test-target only after verifying this is an isolated test/staging endpoint")
     if not user_id.strip():
         raise typer.BadParameter("--user-id cannot be empty")
+    if not secret:
+        raise typer.BadParameter("set RETRYFUZZ_WEBHOOK_SECRET to a Stripe test-mode endpoint secret")
     try:
         target = validate_target(url, allowed_hosts=set(allowed_host), allow_private=allow_private)
         state_url = (
