@@ -2,11 +2,19 @@ from __future__ import annotations
 
 import ipaddress
 import socket
-from urllib.parse import urlsplit
+from urllib.parse import urlsplit, urlunsplit
 
 
 class SafetyError(ValueError):
     """Raised when a target URL violates the outbound-request safety policy."""
+
+
+def redact_target(url: str) -> str:
+    """Remove query-string values before a target URL is written to a report."""
+    parsed = urlsplit(url)
+    return urlunsplit(
+        (parsed.scheme, parsed.netloc, parsed.path, "REDACTED" if parsed.query else "", "")
+    )
 
 
 def validate_target(
