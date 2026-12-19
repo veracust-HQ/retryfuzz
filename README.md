@@ -91,7 +91,7 @@ The default campaign contains two logical capture events: one concurrent duplica
 | `--include-out-of-order` | off | Enable adversarial refund-before-capture sequence |
 | `--json` | off | Emit JSON |
 
-Set `RETRYFUZZ_WEBHOOK_SECRET` rather than putting secrets in command-line arguments. The generated `Stripe-Signature` header follows Stripe's timestamped HMAC-SHA256 format. Use a Stripe test-mode endpoint secret and validate fixtures against the API version configured for your endpoint.
+Set `RETRYFUZZ_WEBHOOK_SECRET` in the environment; the CLI intentionally has no secret argument so credentials are not exposed in process listings. Query strings in the reported target URL are redacted. Avoid putting credentials in URL paths. The generated `Stripe-Signature` header follows Stripe's timestamped HMAC-SHA256 format. Use a Stripe test-mode endpoint secret and validate fixtures against the API version configured for your endpoint.
 
 ## Target safety
 

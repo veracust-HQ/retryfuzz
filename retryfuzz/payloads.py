@@ -24,10 +24,10 @@ def build_event(
     kind = kind.lower()
     if kind not in {"capture", "refund"}:
         raise ValueError("kind must be capture or refund")
-    if amount_minor <= 0:
-        raise ValueError("amount_minor must be positive")
-    if not user_id.strip():
-        raise ValueError("user_id cannot be empty")
+    if not 1 <= amount_minor <= 99_999_999:
+        raise ValueError("amount_minor must be between 1 and 99,999,999 USD cents")
+    if not user_id.strip() or len(user_id) > 128 or any(ord(char) < 32 for char in user_id):
+        raise ValueError("user_id must be 1–128 printable characters")
 
     now = int(time.time())
     event_id = f"evt_{uuid.uuid4().hex}"

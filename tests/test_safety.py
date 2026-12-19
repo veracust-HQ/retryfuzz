@@ -27,3 +27,12 @@ def test_private_opt_in_does_not_allow_public_hosts():
 def test_remote_http_is_rejected():
     with pytest.raises(SafetyError, match="Plain HTTP"):
         validate_target("http://8.8.8.8/hook", allowed_hosts={"8.8.8.8"})
+
+
+def test_report_target_redacts_query_string_values():
+    from retryfuzz.safety import redact_target
+
+    assert redact_target("https://example.test/hook?token=secret&tenant=demo") == (
+        "https://example.test/hook?REDACTED"
+    )
+    assert redact_target("https://example.test/hook") == "https://example.test/hook"
