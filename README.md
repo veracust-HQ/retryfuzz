@@ -77,9 +77,8 @@ The campaign expects one balance effect and one ledger row per logical event. Th
 |---|---:|---|
 | `--url` | required | Webhook POST endpoint |
 | `--assert-url` | none | State endpoint returning integer balance and ledger_count |
-| `--gateway` | stripe | Synthetic Stripe synthetic event payloads |
 | `--concurrency` | 10 | Concurrent duplicate attempts, 2–100 |
-| `--amount` | 1000 | Amount in provider minor units |
+| `--amount` | 1000 | Amount in USD cents (Stripe minor units) |
 | `--timeout` | 5.0 | HTTP request timeout in seconds |
 | `--settle` | 1.0 | Wait before final state read |
 | `--user-id` | retryfuzz-demo | Test account metadata |
