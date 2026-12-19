@@ -27,12 +27,14 @@ async def run_campaign(
 ) -> RunReport:
     if not 2 <= concurrency <= 100:
         raise ValueError("concurrency must be between 2 and 100")
-    if amount_minor <= 0:
-        raise ValueError("amount_minor must be positive")
+    if not 1 <= amount_minor <= 99_999_999:
+        raise ValueError("amount_minor must be between 1 and 99,999,999 USD cents")
     if timeout <= 0 or settle_seconds < 0:
         raise ValueError("timeout must be positive and settle_seconds cannot be negative")
     if not 0 <= retry_count <= 10:
         raise ValueError("retry_count must be between 0 and 10")
+    if not user_id.strip() or len(user_id) > 128 or any(ord(char) < 32 for char in user_id):
+        raise ValueError("user_id must be 1–128 printable characters")
 
     limits = httpx.Limits(
         max_connections=concurrency + retry_count + 5,
