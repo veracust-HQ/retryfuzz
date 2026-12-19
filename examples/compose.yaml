@@ -1,0 +1,38 @@
+services:
+  demo:
+    build:
+      context: ..
+      dockerfile: examples/Dockerfile
+    command: ["uvicorn", "retryfuzz.demo_app:app", "--host", "0.0.0.0", "--port", "8000"]
+    environment:
+      RETRYFUZZ_WEBHOOK_SECRET: ${RETRYFUZZ_WEBHOOK_SECRET:-whsec_local_only_change_me}
+      RETRYFUZZ_DEMO_DB: /data/demo.sqlite3
+    volumes:
+      - demo-data:/data
+    networks: [isolated]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/test-state/health')"]
+      interval: 2s
+      timeout: 2s
+      retries: 20
+
+  runner:
+    build:
+      context: ..
+      dockerfile: examples/Dockerfile
+    profiles: ["test"]
+    depends_on:
+      demo:
+        condition: service_healthy
+    entrypoint: ["retryfuzz"]
+    command: ["blast", "--url", "http://demo:8000/webhooks/stripe", "--assert-url", "http://demo:8000/test-state/retryfuzz-demo", "--allow-private", "--confirm-test-target", "--concurrency", "10"]
+    environment:
+      RETRYFUZZ_WEBHOOK_SECRET: ${RETRYFUZZ_WEBHOOK_SECRET:-whsec_local_only_change_me}
+    networks: [isolated]
+
+networks:
+  isolated:
+    internal: true
+
+volumes:
+  demo-data:
