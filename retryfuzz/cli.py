@@ -11,35 +11,31 @@ from .report import render
 from .runner import run_campaign
 from .safety import SafetyError, validate_target
 
-app = typer.Typer(no_args_is_help=True, help="Local-first chaos testing for payment webhook reliability.")
+app = typer.Typer(no_args_is_help=True, help="Local-first chaos testing for Stripe webhook reliability.")
 
 
 @app.command()
 def blast(
-    url: str = typer.Option(..., "--url", help="Webhook POST endpoint."),
-    gateway: str = typer.Option("stripe", "--gateway", help="Payload family: stripe or razorpay."),
+    url: str = typer.Option(..., "--url", help="Stripe webhook POST endpoint."),
     assert_url: str | None = typer.Option(None, "--assert-url", help="GET endpoint returning integer balance and ledger_count."),
     concurrency: int = typer.Option(10, min=2, max=100, help="Concurrent duplicate deliveries (2–100)."),
-    amount: int = typer.Option(1000, min=1, help="Amount in provider minor units."),
+    amount: int = typer.Option(1000, min=1, help="Amount in Stripe minor units (USD cents in generated fixtures)."),
     timeout: float = typer.Option(5.0, min=0.1, max=60.0),
     settle: float = typer.Option(1.0, min=0.0, max=60.0, help="Wait before final state read."),
     user_id: str = typer.Option("retryfuzz-demo"),
-    secret: str | None = typer.Option(None, envvar="RETRYFUZZ_WEBHOOK_SECRET", help="Signing secret; prefer environment variable."),
+    secret: str | None = typer.Option(None, envvar="RETRYFUZZ_WEBHOOK_SECRET", help="Stripe webhook signing secret; prefer environment variable."),
     allow_private: bool = typer.Option(False, "--allow-private", help="Permit private/local HTTP targets for isolated tests."),
     no_out_of_order: bool = typer.Option(False, "--no-out-of-order", help="Disable refund-before-capture scenario."),
     json_output: bool = typer.Option(False, "--json", help="Emit machine-readable JSON."),
 ) -> None:
-    """Run duplicate, retry, and out-of-order webhook scenarios."""
-    gw = gateway.lower().strip()
-    if gw not in {"stripe", "razorpay"}:
-        raise typer.BadParameter("gateway must be stripe or razorpay")
+    """Run Stripe duplicate, ambiguous-ack retry, and out-of-order scenarios."""
     if not user_id.strip():
         raise typer.BadParameter("--user-id cannot be empty")
     try:
         target = validate_target(url, allow_private=allow_private)
         state_url = validate_target(assert_url, allow_private=allow_private) if assert_url else None
         report = asyncio.run(run_campaign(
-            target=target, gateway=gw, assert_url=state_url, concurrency=concurrency,
+            target=target, gateway="stripe", assert_url=state_url, concurrency=concurrency,
             amount_minor=amount, timeout=timeout, settle_seconds=settle, user_id=user_id,
             secret=secret, include_out_of_order=not no_out_of_order,
         ))
