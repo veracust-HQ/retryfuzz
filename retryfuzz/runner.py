@@ -7,6 +7,7 @@ import httpx
 from .assertions import compare_snapshots, read_snapshot
 from .models import InvariantResult, RunReport, Verdict
 from .scenarios import concurrent_duplicate, out_of_order_pair, retry_after_timeout
+from .safety import redact_target
 from .transport import WebhookTransport
 
 
@@ -95,4 +96,4 @@ async def run_campaign(
                 len(logical_events),
             )
 
-        return RunReport(target, gateway, records, invariant)
+        return RunReport(redact_target(target), gateway, records, invariant)
