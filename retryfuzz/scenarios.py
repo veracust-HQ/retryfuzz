@@ -18,7 +18,7 @@ async def retry_after_timeout(transport: WebhookTransport, target: str, gateway:
     # A read timeout is ambiguous: the server may have committed the event.
     records = [await transport.send(target, event, "short-timeout-retry", timeout=0.05)]
     for _ in range(retry_count):
-        records.append(await transport.send(target, event, "ambiguous-ack"))
+        records.append(await transport.send(target, event, "short-timeout-retry"))
     return records, [event]
 
 
