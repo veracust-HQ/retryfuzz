@@ -16,7 +16,7 @@ async def concurrent_duplicate(transport: WebhookTransport, target: str, gateway
 async def retry_after_timeout(transport: WebhookTransport, target: str, gateway: str, *, user_id: str, amount_minor: int, secret: str | None, retry_count: int):
     event = build_event(gateway, "capture", user_id=user_id, amount_minor=amount_minor, secret=secret)
     # A read timeout is ambiguous: the server may have committed the event.
-    records = [await transport.send(target, event, "ambiguous-ack", timeout=0.05)]
+    records = [await transport.send(target, event, "short-timeout-retry", timeout=0.05)]
     for _ in range(retry_count):
         records.append(await transport.send(target, event, "ambiguous-ack"))
     return records, [event]
