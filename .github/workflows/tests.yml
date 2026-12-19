@@ -50,3 +50,14 @@ jobs:
       # Install runtime dependencies too; the console script imports Typer and Rich.
       - run: python -m pip install dist/*.whl
       - run: retryfuzz version
+
+  docker-integration:
+    name: Isolated Docker integration
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run isolated end-to-end campaign
+        run: docker compose -f examples/compose.yaml --profile test up --build --abort-on-container-exit --exit-code-from runner
+      - name: Tear down test environment
+        if: always()
+        run: docker compose -f examples/compose.yaml down -v
