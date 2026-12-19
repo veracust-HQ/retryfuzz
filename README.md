@@ -1,6 +1,6 @@
 # retryfuzz
 
-**Local-first chaos testing for payment webhook reliability and idempotency.**
+**Local-first chaos testing for Stripe webhook reliability and idempotency.**
 
 retryfuzz delivers controlled webhook duplicates, ambiguous-ack retries, and out-of-order event pairs to an endpoint you own. It is a test runner—not a payment processor, relay, or production monitoring service.
 
@@ -13,7 +13,7 @@ retryfuzz delivers controlled webhook duplicates, ambiguous-ack retries, and out
 - **Out-of-order pair:** a refund event is delivered before its corresponding capture event to expose ordering assumptions. This is intentionally adversarial, not a valid payment lifecycle.
 - **State oracle:** optional before/after endpoint checks exact balance and ledger-count deltas. Without an oracle the result is INCONCLUSIVE, never PASS.
 
-Payloads are synthetic examples. They are not certified complete fixtures for every Stripe or Razorpay API version.
+Generated payloads are synthetic Stripe test-mode-shaped fixtures. They are not certified complete fixtures for every Stripe API version or webhook endpoint configuration.
 
 ## Install
 
@@ -77,17 +77,17 @@ The campaign expects one balance effect and one ledger row per logical event. Th
 |---|---:|---|
 | `--url` | required | Webhook POST endpoint |
 | `--assert-url` | none | State endpoint returning integer balance and ledger_count |
-| `--gateway` | stripe | Synthetic payload family: stripe or razorpay |
+| `--gateway` | stripe | Synthetic Stripe synthetic event payloads |
 | `--concurrency` | 10 | Concurrent duplicate attempts, 2–100 |
 | `--amount` | 1000 | Amount in provider minor units |
 | `--timeout` | 5.0 | HTTP request timeout in seconds |
 | `--settle` | 1.0 | Wait before final state read |
 | `--user-id` | retryfuzz-demo | Test account metadata |
 | `--allow-private` | off | Permit private/local targets and HTTP |
-| `--no-out-of-order` | off | Disable refund-before-capture scenario |
+| `--no-out-of-order` | off | Disable refund-before-capture stress sequence |
 | `--json` | off | Emit JSON |
 
-Set `RETRYFUZZ_WEBHOOK_SECRET` rather than putting secrets in command-line arguments. For Stripe, the generated signature follows the timestamped HMAC-SHA256 header format. Provider test secrets and payload requirements should be checked against the exact API version you use.
+Set `RETRYFUZZ_WEBHOOK_SECRET` rather than putting secrets in command-line arguments. The generated `Stripe-Signature` header follows Stripe's timestamped HMAC-SHA256 format. Use a Stripe test-mode endpoint secret and validate fixtures against the API version configured for your endpoint.
 
 ## Target safety
 
