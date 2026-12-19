@@ -12,11 +12,6 @@ def test_duplicate_deliveries_reuse_same_event_id_and_body():
     assert event.headers["Stripe-Signature"].startswith("t=")
 
 
-def test_razorpay_signature_header():
-    event = build_event("razorpay", "capture", secret="secret")
-    assert "X-Razorpay-Signature" in event.headers
-
-
 def test_exact_invariant_passes():
     result = compare_snapshots(StateSnapshot(100, 2), StateSnapshot(110, 3), 10, 1)
     assert result.verdict is Verdict.PASS

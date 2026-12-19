@@ -10,3 +10,10 @@
 - Improved request timeout handling and error summaries.
 
 This remains an alpha release; see docs/known-limitations.md.
+
+## Unreleased — Stripe-only integration
+
+- Narrowed the CLI and event builder to Stripe; removed the provider selector.
+- Generate Stripe-style Checkout Session and Charge refund events with timestamped webhook signatures.
+- Use Stripe PaymentIntent-shaped IDs in generated event relationships.
+- Document Stripe fixture and lifecycle limitations explicitly.

@@ -1,19 +1,19 @@
 # retryfuzz
 
-**Local-first chaos testing for payment webhook reliability and idempotency.**
+**Local-first chaos testing for Stripe webhook reliability and idempotency.**
 
-retryfuzz delivers controlled webhook duplicates, ambiguous-ack retries, and out-of-order event pairs to an endpoint you own. It is a test runner—not a payment processor, relay, or production monitoring service.
+retryfuzz delivers controlled webhook duplicates and retries to a test endpoint you own. It is a test runner—not a payment processor, relay, or production monitoring service.
 
-> **Use only against systems you own or are explicitly authorized to test.** Start with an isolated local/staging environment and disposable test data. Never use live payment credentials or real customer records.
+> **Use only against systems you own or are explicitly authorized to test.** Run against isolated local/staging infrastructure with disposable test data. Never use live payment credentials or real customer records.
 
 ## Scenarios
 
 - **Concurrent duplicates:** N concurrent deliveries share one event ID and exact request body.
-- **Ambiguous acknowledgement:** a short client timeout is followed by retries of the same event. A timeout does not prove the server failed to commit.
-- **Out-of-order pair:** a refund event is delivered before its corresponding capture event to expose ordering assumptions. This is intentionally adversarial, not a valid payment lifecycle.
-- **State oracle:** optional before/after endpoint checks exact balance and ledger-count deltas. Without an oracle the result is INCONCLUSIVE, never PASS.
+- **Short-timeout retry:** a short first-attempt timeout is followed by retries of the same event. The timeout is not guaranteed to occur; even when it does, it does not prove the server failed to commit.
+- **Optional out-of-order pair:** an intentionally adversarial refund-before-capture sequence. It is not a valid Stripe payment lifecycle and is disabled by default.
+- **State oracle:** before/after endpoint checks exact balance and ledger-count deltas. Without an oracle the result is INCONCLUSIVE, never PASS.
 
-Payloads are synthetic examples. They are not certified complete fixtures for every Stripe or Razorpay API version.
+Generated payloads are synthetic Stripe test-mode-shaped fixtures. They are not certified complete fixtures for every Stripe API version or webhook endpoint configuration.
 
 ## Install
 
@@ -35,29 +35,31 @@ ruff check .
 
 ## Quick start
 
-For a local test server:
+Local test server:
 
 ```bash
-export RETRYFUZZ_WEBHOOK_SECRET="test-secret"
+export RETRYFUZZ_WEBHOOK_SECRET="whsec_your_test_endpoint_secret"
 retryfuzz blast \
-  --url http://127.0.0.1:8000/webhooks/payments \
+  --url http://127.0.0.1:8000/webhooks/stripe \
   --assert-url http://127.0.0.1:8000/test-state/retryfuzz-demo \
-  --gateway stripe \
-  --concurrency 10 \
-  --allow-private
-```
-
-For a remote staging endpoint, use HTTPS:
-
-```bash
-RETRYFUZZ_WEBHOOK_SECRET="staging-secret" retryfuzz blast \
-  --url https://staging.example.com/webhooks/stripe \
-  --assert-url https://staging.example.com/test-state/retryfuzz-demo \
-  --gateway stripe \
+  --allow-private \
+  --confirm-test-target \
   --concurrency 10
 ```
 
-Add `--json` for machine-readable output. Add `--no-out-of-order` to skip the adversarial refund-before-capture pair.
+Remote staging endpoint (allowlist the exact hostname):
+
+```bash
+export RETRYFUZZ_WEBHOOK_SECRET="whsec_your_staging_endpoint_secret"
+retryfuzz blast \
+  --url https://staging.example.com/webhooks/stripe \
+  --assert-url https://staging.example.com/test-state/retryfuzz-demo \
+  --allowed-host staging.example.com \
+  --confirm-test-target \
+  --concurrency 10
+```
+
+Add `--json` for machine-readable output. Add `--include-out-of-order` only when your test handler is explicitly designed to exercise that invalid lifecycle sequence. Use `--retries 0` to disable extra retry deliveries.
 
 ## State oracle contract
 
@@ -69,7 +71,7 @@ The GET endpoint supplied with `--assert-url` must return:
 
 Both fields must be integers. Balance must be in the same minor units as `--amount`. The ledger count must be scoped to the dedicated test account and the events under test. Do not run unrelated writes against that account during a campaign.
 
-The campaign expects one balance effect and one ledger row per logical event. The duplicate burst and retry attempts each represent one logical capture; the ordering scenario contains one capture and one refund, so its net balance effect is zero and it contributes two ledger rows. Adapt the oracle/account setup to the semantics of your application before using this test.
+The default campaign contains two logical capture events: one concurrent duplicate burst and one short-timeout/retry sequence. The expected balance delta is therefore twice `--amount`, and the expected ledger delta is two. The optional out-of-order pair adds one capture and one refund (net zero balance, two ledger rows) only if the application deliberately records both.
 
 ## Options
 
@@ -77,21 +79,25 @@ The campaign expects one balance effect and one ledger row per logical event. Th
 |---|---:|---|
 | `--url` | required | Webhook POST endpoint |
 | `--assert-url` | none | State endpoint returning integer balance and ledger_count |
-| `--gateway` | stripe | Synthetic payload family: stripe or razorpay |
+| `--allowed-host` | none | Exact remote hostname allowlist; repeat for multiple hosts |
+| `--confirm-test-target` | off | Required acknowledgement before sending traffic |
 | `--concurrency` | 10 | Concurrent duplicate attempts, 2–100 |
-| `--amount` | 1000 | Amount in provider minor units |
+| `--amount` | 1000 | Amount in USD cents (Stripe minor units) |
 | `--timeout` | 5.0 | HTTP request timeout in seconds |
 | `--settle` | 1.0 | Wait before final state read |
+| `--retries` | 2 | Additional deliveries after the first short-timeout attempt, 0–10 |
 | `--user-id` | retryfuzz-demo | Test account metadata |
-| `--allow-private` | off | Permit private/local targets and HTTP |
-| `--no-out-of-order` | off | Disable refund-before-capture scenario |
+| `--allow-private` | off | Permit private/loopback targets and HTTP for isolated tests only |
+| `--include-out-of-order` | off | Enable adversarial refund-before-capture sequence |
 | `--json` | off | Emit JSON |
 
-Set `RETRYFUZZ_WEBHOOK_SECRET` rather than putting secrets in command-line arguments. For Stripe, the generated signature follows the timestamped HMAC-SHA256 header format. Provider test secrets and payload requirements should be checked against the exact API version you use.
+Set `RETRYFUZZ_WEBHOOK_SECRET` rather than putting secrets in command-line arguments. The generated `Stripe-Signature` header follows Stripe's timestamped HMAC-SHA256 format. Use a Stripe test-mode endpoint secret and validate fixtures against the API version configured for your endpoint.
 
 ## Target safety
 
-By default retryfuzz requires HTTPS and resolves target hostnames, rejecting non-global IP addresses. Redirects and environment-configured HTTP proxies are disabled. `--allow-private` is intended only for isolated local testing; it disables the public-address restriction. DNS is resolved again by the HTTP stack at connection time, so this hostname pre-check is not a complete defense against DNS rebinding. For higher assurance, run in a dedicated network namespace/container with outbound firewall rules allowing only your staging host.
+Remote targets must use HTTPS and an exact `--allowed-host` entry. Hostnames are resolved and non-global addresses are rejected by default. Redirects and environment-configured HTTP proxies are disabled. `--allow-private` permits private/loopback addresses only and is intended for isolated local tests. `--confirm-test-target` is required before any requests are sent.
+
+The hostname check is not a complete defense against DNS rebinding because the HTTP stack resolves the name again when connecting. For strict isolation, run inside a dedicated container/network namespace with outbound firewall rules allowing only the intended staging service. Do not expose this tool as an unauthenticated network service.
 
 ## Exit codes
 
@@ -107,7 +113,7 @@ HTTP 2xx responses alone do not establish idempotency.
 ```text
 CLI → target validation → campaign runner
                        ├─ scenario scheduler
-                       ├─ synthetic event/signature builders
+                       ├─ synthetic Stripe event/signature builders
                        ├─ async HTTP transport
                        ├─ state oracle
                        └─ verdict/report model
@@ -127,7 +133,7 @@ ruff check .
 
 ## Status
 
-**Alpha software.** This release adds a deterministic ordering *sequence* (refund request is sent before capture request), but does not guarantee provider event-time semantics or model a valid refund lifecycle. It is not yet production-certified. Review the limitations and run it only in an isolated environment.
+**Alpha software.** CI covers Python 3.10–3.12, unit tests, lint, and package installation. This does not constitute production certification. The tool still requires validation against a real Stripe test-mode integration and deployment-specific network egress controls.
 
 ## License
 
