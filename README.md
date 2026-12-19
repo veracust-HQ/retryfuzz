@@ -2,30 +2,30 @@
 
 **Local-first chaos testing for payment webhook reliability and idempotency.**
 
-`retryfuzz` sends controlled duplicate and retry deliveries to a webhook endpoint so you can test whether your application safely handles at-least-once delivery. It is a developer test tool—not a payment processor, webhook relay, or production monitoring service.
+retryfuzz delivers controlled webhook duplicates, ambiguous-ack retries, and out-of-order event pairs to an endpoint you own. It is a test runner—not a payment processor, relay, or production monitoring service.
 
-> **Safety:** Run only against systems you own or are explicitly authorized to test. Start with local/staging and a disposable test account. The CLI caps concurrency, does not follow redirects, and requires `--allow-private` for loopback/plain-HTTP targets. Do not point it at live payment endpoints without a deliberate test plan.
+> **Use only against systems you own or are explicitly authorized to test.** Start with an isolated local/staging environment and disposable test data. Never use live payment credentials or real customer records.
 
-## What it tests
+## Scenarios
 
-- **Concurrent duplicate delivery:** sends the same event ID and payload concurrently to exercise deduplication under contention.
-- **Ambiguous acknowledgement retry:** sends an event, uses a short client read timeout for the first attempt, then retries identical bytes and event ID. A timeout is ambiguous: the server may already have committed.
-- **State assertions:** optionally reads before/after application state and checks exact balance and ledger deltas.
-- **Reports:** terminal or JSON output, with explicit `PASS`, `FAIL`, or `INCONCLUSIVE` verdicts.
+- **Concurrent duplicates:** N concurrent deliveries share one event ID and exact request body.
+- **Ambiguous acknowledgement:** a short client timeout is followed by retries of the same event. A timeout does not prove the server failed to commit.
+- **Out-of-order pair:** a refund event is delivered before its corresponding capture event to expose ordering assumptions. This is intentionally adversarial, not a valid payment lifecycle.
+- **State oracle:** optional before/after endpoint checks exact balance and ledger-count deltas. Without an oracle the result is INCONCLUSIVE, never PASS.
 
-This alpha release does not claim deterministic out-of-order delivery or provider-certified schema compatibility. See [known limitations](docs/known-limitations.md).
+Payloads are synthetic examples. They are not certified complete fixtures for every Stripe or Razorpay API version.
 
 ## Install
 
-Requires Python 3.10+.
+Python 3.10+.
 
 ```bash
 python -m venv .venv
-source .venv/bin/activate                 # Windows: .venv\\Scripts\\Activate.ps1
+source .venv/bin/activate
 python -m pip install -e .
 ```
 
-Development dependencies:
+Development:
 
 ```bash
 python -m pip install -e ".[dev]"
@@ -35,76 +35,85 @@ ruff check .
 
 ## Quick start
 
-For a local endpoint, explicitly opt in to private/HTTP targets:
+For a local test server:
 
 ```bash
-export RETRYFUZZ_WEBHOOK_SECRET="your-test-secret"
-retryfuzz blast \\
-  --url http://127.0.0.1:8000/webhooks/payments \\
-  --gateway stripe \\
-  --assert-url http://127.0.0.1:8000/test-state/retryfuzz-demo \\
-  --concurrency 10 \\
+export RETRYFUZZ_WEBHOOK_SECRET="test-secret"
+retryfuzz blast \
+  --url http://127.0.0.1:8000/webhooks/payments \
+  --assert-url http://127.0.0.1:8000/test-state/retryfuzz-demo \
+  --gateway stripe \
+  --concurrency 10 \
   --allow-private
 ```
 
-For a remote staging endpoint, use HTTPS and omit `--allow-private`:
+For a remote staging endpoint, use HTTPS:
 
 ```bash
-RETRYFUZZ_WEBHOOK_SECRET="your-staging-secret" retryfuzz blast \\
-  --url https://staging.example.com/webhooks/stripe \\
-  --gateway stripe \\
-  --assert-url https://staging.example.com/test-state/retryfuzz-demo \\
+RETRYFUZZ_WEBHOOK_SECRET="staging-secret" retryfuzz blast \
+  --url https://staging.example.com/webhooks/stripe \
+  --assert-url https://staging.example.com/test-state/retryfuzz-demo \
+  --gateway stripe \
   --concurrency 10
 ```
 
-Machine-readable report:
+Add `--json` for machine-readable output. Add `--no-out-of-order` to skip the adversarial refund-before-capture pair.
 
-```bash
-retryfuzz blast --url https://staging.example.com/webhooks --gateway stripe --json
+## State oracle contract
+
+The GET endpoint supplied with `--assert-url` must return:
+
+```json
+{"balance": 12500, "ledger_count": 7}
 ```
 
-## Assertion contract
+Both fields must be integers. Balance must be in the same minor units as `--amount`. The ledger count must be scoped to the dedicated test account and the events under test. Do not run unrelated writes against that account during a campaign.
 
-The optional `--assert-url` endpoint must respond to GET with JSON containing integer `balance` and `ledger_count` fields. Balance must use the same minor units as `--amount`; ledger_count should count rows relevant to this test user. Keep this endpoint read-only and use a dedicated test account.
+The campaign expects one balance effect and one ledger row per logical event. The duplicate burst and retry attempts each represent one logical capture; the ordering scenario contains one capture and one refund, so its net balance effect is zero and it contributes two ledger rows. Adapt the oracle/account setup to the semantics of your application before using this test.
 
-retryfuzz snapshots state before and after the campaign. It expects exactly one balance effect and one ledger row per logical event, regardless of repeated deliveries. Without an assertion URL, the verdict is `INCONCLUSIVE`: HTTP 2xx responses alone do not prove idempotency.
+## Options
 
-## CLI options
-
-| Option | Default | Meaning |
+| Option | Default | Description |
 |---|---:|---|
 | `--url` | required | Webhook POST endpoint |
-| `--gateway` | `stripe` | Payload family: `stripe` or `razorpay` |
-| `--assert-url` | none | State endpoint for invariant checks |
-| `--concurrency` | `10` | Duplicate burst size, 2–100 |
-| `--amount` | `1000` | Amount in provider minor units |
-| `--timeout` | `5.0` | Request timeout, seconds |
-| `--settle` | `0.5` | Wait before final state read |
-| `--user-id` | `retryfuzz-demo` | Test account metadata |
-| `--allow-private` | off | Permit loopback/plain HTTP for local tests |
-| `--json` | off | Emit JSON report |
+| `--assert-url` | none | State endpoint returning integer balance and ledger_count |
+| `--gateway` | stripe | Synthetic payload family: stripe or razorpay |
+| `--concurrency` | 10 | Concurrent duplicate attempts, 2–100 |
+| `--amount` | 1000 | Amount in provider minor units |
+| `--timeout` | 5.0 | HTTP request timeout in seconds |
+| `--settle` | 1.0 | Wait before final state read |
+| `--user-id` | retryfuzz-demo | Test account metadata |
+| `--allow-private` | off | Permit private/local targets and HTTP |
+| `--no-out-of-order` | off | Disable refund-before-capture scenario |
+| `--json` | off | Emit JSON |
 
-Set `RETRYFUZZ_WEBHOOK_SECRET` instead of passing secrets on the command line, where shell history or process listings may expose them.
+Set `RETRYFUZZ_WEBHOOK_SECRET` rather than putting secrets in command-line arguments. For Stripe, the generated signature follows the timestamped HMAC-SHA256 header format. Provider test secrets and payload requirements should be checked against the exact API version you use.
+
+## Target safety
+
+By default retryfuzz requires HTTPS and resolves target hostnames, rejecting non-global IP addresses. Redirects and environment-configured HTTP proxies are disabled. `--allow-private` is intended only for isolated local testing; it disables the public-address restriction. DNS is resolved again by the HTTP stack at connection time, so this hostname pre-check is not a complete defense against DNS rebinding. For higher assurance, run in a dedicated network namespace/container with outbound firewall rules allowing only your staging host.
 
 ## Exit codes
 
-- `0`: no invariant failure (including an inconclusive run)
-- `1`: configured invariant failed
-- `2`: invalid configuration or execution error
+- `0`: configured state invariants passed
+- `1`: state invariant failed
+- `2`: configuration or execution error
+- `3`: inconclusive (no state oracle)
+
+HTTP 2xx responses alone do not establish idempotency.
 
 ## Architecture
 
 ```text
-CLI → Safety validation → Campaign runner
-                         ├─ Scenario scheduler
-                         ├─ Payload/signature builders
-                         ├─ Async HTTP transport
-                         └─ State assertion adapter
-                                  ↓
-                           Rich / JSON report
+CLI → target validation → campaign runner
+                       ├─ scenario scheduler
+                       ├─ synthetic event/signature builders
+                       ├─ async HTTP transport
+                       ├─ state oracle
+                       └─ verdict/report model
 ```
 
-Core modules are separated into payloads, scenarios, transport, assertions, runner, safety, and reporting. See [architecture](docs/architecture.md) and [scenario semantics](docs/scenarios.md).
+See [architecture](docs/architecture.md), [scenario semantics](docs/scenarios.md), and [known limitations](docs/known-limitations.md).
 
 ## Development
 
@@ -116,16 +125,10 @@ pytest -q
 ruff check .
 ```
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md).
+## Status
 
-## Roadmap
-
-1. Harden delivery scheduling and test coverage.
-2. Add deterministic delayed/out-of-order scenario orchestration.
-3. Add pluggable assertion adapters and provider fixture validation.
-4. Add JUnit/HTML reporting and CI-friendly scenario profiles.
-5. Explore team workflows only after validating repeat developer usage.
+**Alpha software.** This release adds a deterministic ordering *sequence* (refund request is sent before capture request), but does not guarantee provider event-time semantics or model a valid refund lifecycle. It is not yet production-certified. Review the limitations and run it only in an isolated environment.
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+MIT.
